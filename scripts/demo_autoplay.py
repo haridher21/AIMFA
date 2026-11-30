@@ -813,25 +813,33 @@ class Demo:
         )
         pause("Now play an insider: rewrite one 'deny' row to 'allow' in the database")
         with tampered_audit_row(self.settings) as seq:
-            print(f"    edited audit row {seq}: outcome deny -> allow")
+            print(f"    edited audit entry #{seq}: outcome deny -> allow")
             self._print_verify()
             cue(
-                say=("Caught immediately, and it tells us exactly which entry was changed.",),
+                say=(
+                    f"Entry #{seq} now says 'allow' instead of 'deny'. The check catches it "
+                    "immediately, and tells us exactly which entry was changed.",
+                ),
                 do=(
-                    "Optional: click 'Check nothing was tampered with' on the Audit page to show "
-                    "the same red warning in the browser.",
+                    "Click 'Check nothing was tampered with' on the Audit page. The red warning "
+                    f"appears, and entry #{seq} in the table now reads 'allow', highlighted red "
+                    "and tagged 'tampered'.",
                     "Then press Enter here to put the entry back.",
                 ),
             )
-            pause("Put the row back")
-        print("    row restored")
+            pause("Put the entry back")
+        print(f"    entry #{seq} restored")
         self._print_verify()
         cue(
             say=(
                 "Entry restored, and the chain checks out again. History can't be quietly "
                 "rewritten.",
             ),
-            do=("Press Enter for the last step.",),
+            do=(
+                f"Click 'Check nothing was tampered with' again: it turns green and entry #{seq} "
+                "is back to 'deny'.",
+                "Then press Enter for the last step.",
+            ),
         )
 
     def _print_verify(self) -> None:
