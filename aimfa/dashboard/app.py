@@ -238,6 +238,9 @@ def create_app(
 
     audit_tail = views.AuditTail()
     audit_lock = threading.Lock()
+    # seq of the entry the last "Check nothing was tampered with" found broken (guarded by
+    # audit_lock). The table highlights it so the audience sees *which* entry was edited.
+    audit_bad: dict[str, int | None] = {"seq": None}
     attack_results: list[Any] = []
     attack_lock = threading.Lock()  # guards the results list (held only briefly)
     run_lock = threading.Lock()  # one attack run at a time: each builds its own temp stack
@@ -355,7 +358,8 @@ def create_app(
         with audit_lock:
             _, notice = call(lambda: audit_tail.poll(client))
             rows = views.audit_rows(reversed(audit_tail.records))
-        return {"notice": notice, "loaded": notice is None, "rows": rows}
+            bad_seq = audit_bad["seq"]
+        return {"notice": notice, "loaded": notice is None, "rows": rows, "bad_seq": bad_seq}
 
     def attack_results_ctx() -> dict[str, Any]:
         with attack_lock:
@@ -449,6 +453,12 @@ def create_app(
     @app.get("/audit/verify", response_class=HTMLResponse)
     def audit_verify(request: Request) -> HTMLResponse:
         res, notice = call(client.verify_audit)
+        with audit_lock:
+            # The live tail only fetches *new* entries, so an edit to an old one would stay
+            # hidden behind the cached copy. A verify is the moment we look for edits, so
+            # drop the cache: the next refresh reloads every entry as it is stored now.
+            audit_tail.reset()
+            audit_bad["seq"] = res.first_bad_seq if res is not None and not res.ok else None
         return templates.TemplateResponse(
             request, "partials/audit_verify.html", {"res": res, "notice": notice}
         )

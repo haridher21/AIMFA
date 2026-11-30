@@ -247,6 +247,8 @@ thead th {
 }
 tbody tr + tr td { border-top: 1px solid var(--grid); }
 tbody tr:hover td { background: #fafbff; }
+tbody tr.row-tampered td { background: var(--deny-soft); }
+tbody tr.row-tampered td:first-child { box-shadow: inset 4px 0 0 var(--deny); font-weight: 700; }
 .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .actions-col { text-align: right; }
 

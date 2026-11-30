@@ -127,6 +127,7 @@ async function runFetch(btn) {
   } finally {
     btn.disabled = false;
     btn.classList.remove("busy");
+    refreshAll(); // e.g. after an audit check, show the entries as they are stored now
   }
 }
 

@@ -243,6 +243,51 @@ def test_attack_run_records_results_and_failures_are_not_blocked(web):
     assert KEY not in text  # evidence is redacted
 
 
+class TamperableClient(FakeClient):
+    """Audit log whose entry #1 an 'insider' can rewrite after the dashboard has cached it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.edited = False
+
+    def audit(self, after_seq=-1, limit=100):
+        recs = super().audit(after_seq, limit)
+        if self.edited:
+            recs = [r.model_copy(update={"outcome": "allow"}) if r.seq == 1 else r for r in recs]
+        return recs
+
+    def verify_audit(self):
+        if self.edited:
+            return AuditVerifyResult(
+                ok=False, records_checked=1, first_bad_seq=1,
+                reason_code=ReasonCode.AUDIT_CHAIN_BROKEN,
+            )  # fmt: skip
+        return AuditVerifyResult(ok=True, records_checked=3)
+
+
+def _row(html: str, seq: int) -> str:
+    rows = re.findall(r"<tr[^>]*>.*?</tr>", html, re.S)
+    return next(r for r in rows if f'<td class="num">{seq}</td>' in r)
+
+
+def test_verify_reloads_audit_table_and_flags_the_edited_entry():
+    fake = TamperableClient()
+    web = TestClient(create_app(_settings(), client=fake, warm_up=False), base_url=BASE)
+    assert "pill-deny" in _row(web.get("/partials/audit").text, 1)  # cached as deny
+
+    fake.edited = True  # insider rewrites an OLD entry: the incremental tail never refetches it
+    assert "pill-deny" in _row(web.get("/partials/audit").text, 1)
+
+    assert "Tampering detected" in web.get("/audit/verify").text
+    row = _row(web.get("/partials/audit").text, 1)
+    assert "pill-allow" in row and "row-tampered" in row and "tampered</span>" in row
+
+    fake.edited = False  # entry put back
+    assert "Untouched" in web.get("/audit/verify").text
+    row = _row(web.get("/partials/audit").text, 1)
+    assert "pill-deny" in row and "row-tampered" not in row
+
+
 @pytest.mark.parametrize("body", [{"mode": "evil", "index": 0}, {"mode": "aimfa", "index": 7}])
 def test_attack_run_rejects_bad_input(web, body):
     assert _post(web, "/api/attacks/run", body).status_code == 422
